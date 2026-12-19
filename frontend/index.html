@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentWallet — AI Agent Console (x402 demo)</title>
+<style>
+  body { font-family: system-ui, sans-serif; background:#0b0e14; color:#e6e6e6; margin:0; padding:24px; }
+  .card { max-width:560px; margin:0 auto 20px; background:#141926; border:1px solid #232a3d; border-radius:14px; padding:24px; }
+  h1 { font-size:20px; margin:0 0 4px; } h2 { font-size:16px; margin:0 0 4px; }
+  p.sub { color:#9aa4b2; margin:0 0 18px; font-size:14px; }
+  label { display:block; font-size:13px; color:#9aa4b2; margin:14px 0 6px; }
+  input { width:100%; box-sizing:border-box; padding:10px; border-radius:8px; border:1px solid #2b3448; background:#0b0e14; color:#e6e6e6; }
+  button { margin-top:12px; width:100%; padding:11px; border:0; border-radius:8px; background:#f97316; color:#111; font-weight:700; cursor:pointer; }
+  button.secondary { background:#232a3d; color:#e6e6e6; }
+  button.danger { background:#7f1d1d; color:#fca5a5; }
+  .row { display:flex; gap:10px; } .row button { flex:1; }
+  .stat { display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid #1d2436; font-size:14px; }
+  .stat b { text-align:right; word-break:break-all; margin-left:12px; }
+  .badge { display:inline-block; padding:2px 10px; border-radius:999px; font-size:12px; font-weight:700; background:#232a3d; color:#e6e6e6; }
+  .badge.owner { background:#f97316; color:#111; } .badge.agent { background:#14532d; color:#86efac; }
+  #status { margin-top:14px; font-size:13px; color:#9aa4b2; white-space:pre-wrap; word-break:break-word; max-width:560px; margin-left:auto; margin-right:auto; }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <h1>AgentWallet — AI Agent Console</h1>
+  <p class="sub">A human-owned wallet an AI agent can operate — inside hard guardrails it cannot change: per-transaction cap, daily limit, payee allowlist, and an owner-only kill switch.</p>
+
+  <button id="connect">Connect MetaMask</button>
+  <div style="font-size:13px;color:#9aa4b2;margin-top:8px;">Account: <span id="account">Not connected</span> &nbsp; Role: <span class="badge" id="role">—</span></div>
+
+  <label>AgentWallet contract address</label>
+  <input id="walletAddr" placeholder="0x... (deploy AgentWallet first)">
+  <div class="stat"><span>Owner</span><b id="wOwner">—</b></div>
+  <div class="stat"><span>Agent</span><b id="wAgent">—</b></div>
+  <div class="stat"><span>Wallet ETH balance</span><b id="wBalance">—</b></div>
+  <div class="stat"><span>Paused (kill switch)</span><b id="wPaused">—</b></div>
+  <div class="stat"><span>Per-transaction cap</span><b id="wCap">—</b></div>
+  <div class="stat"><span>Daily limit</span><b id="wDaily">—</b></div>
+  <div class="stat"><span>Spent today</span><b id="wSpent">—</b></div>
+  <div class="stat"><span>Remaining today</span><b id="wRemaining">—</b></div>
+  <button class="secondary" id="wRefresh">Refresh wallet</button>
+
+  <label>Fund the wallet (ETH, anyone can fund)</label>
+  <input id="fundAmt" type="number" min="0" step="any" placeholder="e.g. 0.5">
+  <button class="secondary" id="fund">Fund wallet</button>
+
+  <label>Allowlist check — address</label>
+  <input id="checkAddr" placeholder="0x...">
+  <div class="stat"><span>Allowlisted?</span><b id="checkResult">—</b></div>
+  <button class="secondary" id="checkBtn">Check address</button>
+</div>
+
+<div class="card" id="ownerPanel" style="display:none">
+  <h2>Owner controls</h2>
+  <p class="sub">Only the owner can call these. The agent has no path to any of them.</p>
+
+  <label>Allowlist — payee address</label>
+  <input id="alAddr" placeholder="0x...">
+  <div class="row">
+    <button id="alAdd">Add to allowlist</button>
+    <button class="secondary" id="alRemove">Remove</button>
+  </div>
+
+  <label>New per-transaction cap (ETH)</label>
+  <input id="newCap" type="number" min="0" step="any" placeholder="e.g. 0.1">
+  <label>New daily limit (ETH)</label>
+  <input id="newDaily" type="number" min="0" step="any" placeholder="e.g. 0.5">
+  <button id="setLimits">Set limits</button>
+
+  <label>Sweep ETH — destination address</label>
+  <input id="sweepTo" placeholder="0x...">
+  <label>Sweep amount (ETH)</label>
+  <input id="sweepAmt" type="number" min="0" step="any" placeholder="e.g. 0.25">
+  <button id="sweep">Sweep ETH out</button>
+
+  <div class="row">
+    <button class="danger" id="pause">Pause (kill switch)</button>
+    <button class="secondary" id="unpause">Unpause</button>
+  </div>
+</div>
+
+<div class="card" id="agentPanel" style="display:none">
+  <h2>Agent — Pay</h2>
+  <p class="sub">Only the designated agent can pay, and only inside the guardrails: not paused, payee allowlisted, amount ≤ per-tx cap, and today's spend + amount ≤ daily limit. Anything outside reverts.</p>
+  <label>Payee address (must be allowlisted)</label>
+  <input id="payTo" placeholder="0x...">
+  <label>Amount (ETH)</label>
+  <input id="payAmt" type="number" min="0" step="any" placeholder="e.g. 0.05">
+  <button id="pay">Pay ETH</button>
+</div>
+
+<div class="card">
+  <h2>PayPerCallEscrow — x402-style billing</h2>
+  <p class="sub">Local model of pay-per-call: the client deposits ETH, an authorized reporter confirms verified calls, and each call releases a fixed micro-payment to the provider. After expiry the client withdraws what's unspent.</p>
+
+  <label>PayPerCallEscrow contract address</label>
+  <input id="escrowAddr" placeholder="0x... (deploy PayPerCallEscrow first)">
+  <div class="stat"><span>Client</span><b id="eClient">—</b></div>
+  <div class="stat"><span>Provider</span><b id="eProvider">—</b></div>
+  <div class="stat"><span>Reporter</span><b id="eReporter">—</b></div>
+  <div class="stat"><span>Price per call</span><b id="ePrice">—</b></div>
+  <div class="stat"><span>Calls reported (served)</span><b id="eCalls">—</b></div>
+  <div class="stat"><span>Total deposited</span><b id="eDeposited">—</b></div>
+  <div class="stat"><span>Total released to provider</span><b id="eReleased">—</b></div>
+  <div class="stat"><span>Escrow balance</span><b id="eBalance">—</b></div>
+  <div class="stat"><span>Calls remaining (balance ÷ price)</span><b id="eRemaining">—</b></div>
+  <div class="stat"><span>Expiry</span><b id="eExpiry">—</b></div>
+  <div class="stat"><span>Closed (remainder withdrawn)</span><b id="eClosed">—</b></div>
+  <button class="secondary" id="eRefresh">Refresh escrow</button>
+
+  <label>Client deposit (ETH)</label>
+  <input id="depAmt" type="number" min="0" step="any" placeholder="e.g. 0.2">
+  <button id="deposit">Deposit (client only)</button>
+
+  <label>Reporter — confirm verified calls (count)</label>
+  <input id="callCount" type="number" min="1" step="1" placeholder="e.g. 10">
+  <button class="secondary" id="report">Report calls → release payment</button>
+
+  <button class="secondary" id="withdrawUnused">Withdraw unused (client, after expiry)</button>
+</div>
+
+<div id="status">Demo front-end for a testnet deployment. This is a local model of x402-style flows — no HTTP 402 layer, no signed payment headers. Deploy the contracts (Remix, Sepolia / BNB Testnet / Base Sepolia), paste the addresses, connect, and operate. No real funds — testnet only.</div>
+
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.0/dist/ethers.umd.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

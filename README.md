@@ -35,6 +35,20 @@ The provider cannot over-claim: releases are driven only by the reporter's call 
 ### 3. MockERC20.sol
 Test-only minimal ERC-20 used to exercise the wallet's token path. Not for production.
 
+## Demo front-end (`frontend/`)
+
+An agent-console UI for both contracts: MetaMask connect with automatic
+role detection (owner / agent / observer), live AgentWallet state (owner,
+agent, balance, paused, per-tx cap, daily limit, spent today, remaining
+today), an allowlist checker, owner controls (allowlist add/remove, set
+limits, pause/unpause kill switch, sweep ETH), an agent Pay panel that
+succeeds only inside the guardrails, and a PayPerCallEscrow panel (price
+per call, calls reported, deposited/released/balance, client deposit,
+reporter call release, post-expiry withdrawal). Static HTML + ethers v6 —
+open `frontend/index.html`, deploy the contracts on a testnet (Sepolia /
+BNB Testnet / Base Sepolia), paste the addresses, and operate. Testnet
+demo only; the escrow remains a local model of x402-style flows.
+
 ## Demo agent
 
 `agent/agent.js` is a standalone simulation of the agent's decision loop (plain Node, no chain connection). Given simulated API prices, values, and a budget, it decides **PAY / SKIP** per call under the same rules the contract enforces — allowlist, per-tx cap, daily limit — plus a value rule (never pay more than the data is worth):
