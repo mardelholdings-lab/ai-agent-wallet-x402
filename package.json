@@ -1,0 +1,1 @@
+{"description":"Guardrailed AI-agent smart wallet + x402-style pay-per-call escrow, Solidity ^0.8.20","devDependencies":{"ethers":"^6.13.0","ganache":"^7.9.2","solc":"0.8.20"},"name":"ai-agent-wallet-x402","private":true,"scripts":{"test":"node test/run-tests.js"},"version":"1.0.0"}
